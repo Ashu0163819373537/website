@@ -1,0 +1,65 @@
+name: Deploy villa-scroll to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out files
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: villa-scroll/package-lock.json
+      - name: Restore source and frame sequence
+        shell: bash
+        run: |
+          unzip -q villa-scroll-source.zip
+          mkdir -p villa-scroll/public/frames
+          for archive in frame-part-*.zip; do
+            unzip -oq "$archive" -d villa-scroll/public/frames
+          done
+          test "$(find villa-scroll/public/frames -maxdepth 1 -name 'frame_*.jpg' -type f | wc -l)" -eq 952
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Build site
+        shell: bash
+        run: |
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          owner_name="${GITHUB_REPOSITORY%%/*}"
+          if [[ "${repo_name,,}" == "${owner_name,,}.github.io" ]]; then
+            export NEXT_PUBLIC_BASE_PATH=""
+          else
+            export NEXT_PUBLIC_BASE_PATH="/${repo_name}"
+          fi
+          cd villa-scroll
+          npm ci
+          npm run build
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: villa-scroll/out
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+    steps:
+      - name: Deploy Pages site
+        uses: actions/deploy-pages@v4
